@@ -160,6 +160,8 @@ npm test        # Go tests: option → flag mapping, link cleaning, progress par
 npm run lint
 ```
 
+`go mod tidy` fails at the repo root because Go reads `src/app/api/[...path]` as a package path. Next.js compiles that route itself. Add Go dependencies with `go get <module>@<version>` instead.
+
 ## Troubleshooting
 
 | Problem | Fix |
