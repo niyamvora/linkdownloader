@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // The whole backend (/api/*) is Go: src/app/api/[...path]/route.go → src/server.
+  experimental: { goRoutes: true },
   turbopack: {
     rules: {
       "*.css": {

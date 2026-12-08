@@ -3,15 +3,27 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1 -p 7171",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "next start -H 127.0.0.1 -p 7171",
+    "lint": "eslint",
+    "test": "go test ./src/server/",
+    "postinstall": "go mod download"
   },
   "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.89.0",
+    "motion": "^15.0.1",
     "next": "16.5.1",
+    "next-themes": "^0.4.6",
+    "radix-ui": "^1.8.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "shadcn": "^4.24.1",
+    "simple-icons": "^16.40.0",
+    "sonner": "^2.0.8",
+    "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -22,5 +34,22 @@
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
-  }
+  },
+  "description": "Self-hosted, ad-free downloader for YouTube, Instagram, TikTok and 1,800+ sites. Video up to 8K, audio in MP3/WAV/FLAC/M4A/Opus, batch downloads, and an MCP server so AI agents can download too.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/niyamvora/linkdownloader.git"
+  },
+  "keywords": [
+    "yt-dlp",
+    "downloader",
+    "youtube-downloader",
+    "instagram",
+    "tiktok",
+    "mp3",
+    "mcp",
+    "nextjs",
+    "go"
+  ]
 }
