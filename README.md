@@ -4,14 +4,14 @@
 
 A self-hosted downloader for YouTube, Instagram, TikTok, X, Reddit, Vimeo, SoundCloud and [1,800+ other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Paste one link or fifty, pick video (up to 8K) or audio (MP3, M4A, Opus, WAV, FLAC), and the files land in a folder on your machine. It is also an **MCP server**, so Claude, Cursor or any AI agent can download for you.
 
-![LinkDownloader: three links downloading as 1080p MP4](docs/screenshot.png)
+![LinkDownloader: the paste box with three links ready to download](docs/screenshot.png)
 
 Why: the "paste a link" download sites are full of ads, fake buttons, popups and bundled installers. Every one of them runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) underneath. LinkDownloader puts a clean interface on yt-dlp and runs it on your own computer.
 
 ## Features
 
-- **Paste anything.** Paste links into a row, or press <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd> anywhere on the page. Text with several links becomes several rows.
-- **Batch downloads.** Add as many links as you like with **+**, then download them all in one click, three at a time (configurable).
+- **Paste anything.** Paste into the box at the top, or press <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd> anywhere on the page. Each link becomes a card; paste a whole list and every link in it is added (duplicates are skipped).
+- **Batch downloads.** No limit on links. Download them all in one click, three at a time (configurable), or one card at a time.
 - **Preview before you download.** Each link shows its thumbnail, title, uploader, length and best quality (for example a **4K** badge).
 - **Playlists.** A playlist or channel link expands into one row per video ("Add 182").
 - **Video.** Best, 8K, 4K, 2K, 1080p, 720p, 480p or 360p, as MP4, MKV or WebM. Separate video and audio streams are merged with ffmpeg.

@@ -3,34 +3,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { toast } from "sonner";
-import { ArrowDownToLineIcon, BrushCleaningIcon, ClipboardPasteIcon, PlusIcon, SaveAllIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowDownToLineIcon, BrushCleaningIcon, LinkIcon, SaveAllIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { useHealth } from "@/hooks/use-health";
 import { useJobs } from "@/hooks/use-jobs";
 import { api, DEFAULT_OPTIONS, isActive, type Info, type Job, type Options } from "@/lib/api";
 import { extractLinks } from "@/lib/format";
+import { LinkInput } from "./link-input";
 import { LinkRow, type Draft } from "./link-row";
 import { OptionsBar, optionsLabel } from "./options-bar";
 
-let seq = 0;
-const blank = (url = ""): Draft => ({ key: `d${++seq}`, url, state: "idle" });
+// ponytail: random, not a module counter. Fast Refresh re-runs this module (counter back to 0) but keeps React state, so a counter repeats keys.
+const newKey = () => Math.random().toString(36).slice(2);
 const OPTIONS_KEY = "linkdownloader:options";
 const PROBES_AT_ONCE = 3; // each probe is a yt-dlp process, and browsers allow ~6 connections per host
 
 export function Downloader() {
   const health = useHealth();
   const { jobs: serverJobs, connected } = useJobs();
-  const [drafts, setDrafts] = useState<Draft[]>(() => [blank()]);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
   const [posted, setPosted] = useState<Job[]>([]); // jobs we created that the SSE stream hasn't echoed yet
   const [hidden, setHidden] = useState<Set<string>>(new Set()); // removed here, not yet gone server-side
   const [jobInfo, setJobInfo] = useState<Record<string, Info>>({});
   const [options, setOptionsState] = useState<Options>(DEFAULT_OPTIONS);
-  const [focusKey, setFocusKey] = useState<string>();
   const [starting, setStarting] = useState(false);
 
   // ---- options, remembered between visits ----
@@ -59,26 +59,23 @@ export function Downloader() {
   // ---- probing: at most PROBES_AT_ONCE in flight, newest result wins ----
   const queue = useRef<(() => Promise<void>)[]>([]);
   const running = useRef(0);
-  const pump = useCallback(() => {
+  const pump = useCallback(function next() {
     while (running.current < PROBES_AT_ONCE && queue.current.length) {
       const task = queue.current.shift()!;
       running.current++;
       task().finally(() => {
         running.current--;
-        pump();
+        next();
       });
     }
   }, []);
   const probe = useCallback(
     (key: string, url: string) => {
-      if (!extractLinks(url).length && !/^\S+\.\S+\/\S*$/.test(url.trim())) return; // not a link yet
-      updateDraft(key, { probed: url, state: "loading", error: undefined });
       queue.current.push(async () => {
         try {
-          const info = await api.info(url);
-          setDrafts((ds) => ds.map((d) => (d.key === key && d.url === url ? { ...d, info, state: "ready" } : d)));
+          updateDraft(key, { info: await api.info(url), state: "ready" });
         } catch (e) {
-          setDrafts((ds) => ds.map((d) => (d.key === key && d.url === url ? { ...d, state: "error", error: (e as Error).message } : d)));
+          updateDraft(key, { state: "error", error: (e as Error).message });
         }
       });
       pump();
@@ -86,47 +83,30 @@ export function Downloader() {
     [pump, updateDraft],
   );
 
-  // ---- adding links ----
+  // ---- adding links: one card per link, no limit; duplicates of a listed link are skipped ----
   const addLinks = useCallback(
-    (links: string[], intoKey?: string) => {
-      if (!links.length) return;
-      setDrafts((ds) => {
-        const at = intoKey ? ds.findIndex((d) => d.key === intoKey) : ds.findIndex((d) => !d.url);
-        const fresh = links.map((l) => blank(l));
-        const next = at < 0 ? [...ds, ...fresh] : [...ds.slice(0, at), ...fresh, ...ds.slice(at + 1)];
-        return next.at(-1)?.url ? [...next, blank()] : next; // always leave an empty row to paste into
-      });
-      if (links.length > 1) toast(`Added ${links.length} links`);
+    (links: string[]) => {
+      const listed = new Set(drafts.map((d) => d.url));
+      const fresh: Draft[] = [];
+      for (const url of links) {
+        if (listed.has(url)) continue;
+        listed.add(url);
+        fresh.push({ key: newKey(), url, state: "loading" });
+      }
+      const skipped = links.length - fresh.length;
+      if (fresh.length) {
+        setDrafts((ds) => [...ds, ...fresh]);
+        fresh.forEach((d) => probe(d.key, d.url));
+      }
+      if (fresh.length > 1 || skipped) toast(`Added ${fresh.length} link${fresh.length === 1 ? "" : "s"}${skipped ? ` · ${skipped} already in the list` : ""}`);
     },
-    [],
+    [drafts, probe],
   );
-
-  const addRow = (afterKey?: string) => {
-    const empty = drafts.find((x) => !x.url && x.key !== afterKey);
-    if (empty) return setFocusKey(empty.key);
-    const d = blank();
-    setDrafts((ds) => {
-      const i = afterKey ? ds.findIndex((x) => x.key === afterKey) + 1 : ds.length;
-      return [...ds.slice(0, i), d, ...ds.slice(i)];
-    });
-    setFocusKey(d.key);
-  };
-
-  const pasteFromClipboard = async () => {
-    try {
-      const links = extractLinks(await navigator.clipboard.readText());
-      if (links.length) addLinks(links);
-      else toast("No links on the clipboard");
-    } catch {
-      toast("Clipboard access was blocked. Press ⌘V / Ctrl+V instead.");
-    }
-  };
 
   // Paste anywhere on the page (outside an input) adds the links.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, [contenteditable=true]")) return;
+      if (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]")) return;
       const links = extractLinks(e.clipboardData?.getData("text") ?? "");
       if (links.length) {
         e.preventDefault();
@@ -144,16 +124,13 @@ export function Downloader() {
       const job = await api.download(d.url.trim(), o);
       if (d.info) setJobInfo((m) => ({ ...m, [job.id]: d.info! }));
       setPosted((p) => [...p, job]);
-      setDrafts((ds) => {
-        const rest = ds.filter((x) => x.key !== d.key);
-        return rest.some((x) => !x.url) ? rest : [...rest, blank()];
-      });
+      setDrafts((ds) => ds.filter((x) => x.key !== d.key));
     } catch (e) {
       updateDraft(d.key, { busy: false, state: "error", error: (e as Error).message });
     }
   };
 
-  const ready = drafts.filter((d) => d.url.trim() && !d.busy && !d.info?.playlist);
+  const ready = drafts.filter((d) => !d.busy && !d.info?.playlist);
   const downloadAll = async () => {
     setStarting(true);
     for (const d of ready) await startDraft(d); // in order, so the list keeps your order
@@ -167,8 +144,8 @@ export function Downloader() {
         x.key !== d.key
           ? [x]
           : entries.map((e) => ({
-              ...blank(e.url),
-              probed: e.url,
+              key: newKey(),
+              url: e.url,
               state: "ready" as const,
               info: { url: e.url, id: "", title: e.title, thumbnail: e.thumbnail, duration: e.duration, site: d.info!.site, playlist: false },
             })),
@@ -177,11 +154,7 @@ export function Downloader() {
     toast(`Added ${entries.length} videos from “${d.info?.title}”`);
   };
 
-  const removeDraft = (key: string) =>
-    setDrafts((ds) => {
-      const rest = ds.filter((d) => d.key !== key);
-      return rest.length ? rest : [blank()];
-    });
+  const removeDraft = (key: string) => setDrafts((ds) => ds.filter((d) => d.key !== key));
 
   const removeJob = (j: Job) => {
     setHidden((h) => new Set(h).add(j.id));
@@ -192,7 +165,9 @@ export function Downloader() {
   const done = jobs.filter((j) => j.status === "done");
   const active = jobs.filter(isActive);
 
-  const clearFinished = () => {
+  const clearList = () => {
+    setDrafts((ds) => ds.filter((d) => d.busy));
+    if (!finished.length) return;
     setHidden((h) => new Set([...h, ...finished.map((j) => j.id)]));
     api.clearFinished().catch((e) => toast.error(e.message));
   };
@@ -253,21 +228,17 @@ export function Downloader() {
             )}
           </CardTitle>
           <CardDescription>
-            {jobs.length ? `${done.length} saved${finished.length - done.length ? ` · ${finished.length - done.length} failed` : ""}` : "Add as many as you like. They download 3 at a time."}
+            {jobs.length ? `${done.length} saved${finished.length - done.length ? ` · ${finished.length - done.length} failed` : ""}` : `Add as many as you like. They download ${health?.concurrency ?? 3} at a time.`}
           </CardDescription>
           <CardAction className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" onClick={pasteFromClipboard}>
-              <ClipboardPasteIcon data-icon="inline-start" />
-              Paste
-            </Button>
             {done.length > 1 && (
               <Button variant="ghost" size="sm" onClick={saveAll}>
                 <SaveAllIcon data-icon="inline-start" />
                 Save all
               </Button>
             )}
-            {finished.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={clearFinished}>
+            {finished.length + drafts.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={clearList}>
                 <BrushCleaningIcon data-icon="inline-start" />
                 Clear
               </Button>
@@ -275,37 +246,30 @@ export function Downloader() {
           </CardAction>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-2 py-4">
-          <ul className="flex flex-col gap-2">
-            <AnimatePresence initial={false} mode="popLayout">
-              {jobs.map((j) => (
-                <LinkRow key={j.id} job={j} info={jobInfo[j.id]} onRemove={() => removeJob(j)} />
-              ))}
-              {drafts.map((d) => (
-                <LinkRow
-                  key={d.key}
-                  draft={d}
-                  autoFocus={focusKey === d.key}
-                  onUrl={(url) => updateDraft(d.key, { url, ...(url !== d.probed && { state: "idle", info: undefined, error: undefined }) })}
-                  onPasteLinks={(links) => addLinks(links, d.key)}
-                  onProbe={probe}
-                  onEnter={() => addRow(d.key)}
-                  onDownload={() => startDraft(d)}
-                  onExpand={() => expandPlaylist(d)}
-                  onRemove={() => removeDraft(d.key)}
-                />
-              ))}
-            </AnimatePresence>
-          </ul>
-          <Button variant="ghost" className="h-11 w-full border-dashed border-border text-muted-foreground" onClick={() => addRow()}>
-            <PlusIcon data-icon="inline-start" />
-            Add another link
-            <KbdGroup className="ml-2 hidden sm:inline-flex">
-              <Kbd>⌘</Kbd>
-              <Kbd>V</Kbd>
-            </KbdGroup>
-            <span className="hidden text-xs sm:inline">anywhere to paste</span>
-          </Button>
+        <CardContent className="flex flex-col gap-4 py-4">
+          <LinkInput onAdd={addLinks} />
+          {jobs.length + drafts.length ? (
+            <ul className="flex flex-col gap-2">
+              <AnimatePresence initial={false} mode="popLayout">
+                {jobs.map((j) => (
+                  <LinkRow key={j.id} job={j} info={jobInfo[j.id]} onRemove={() => removeJob(j)} />
+                ))}
+                {drafts.map((d) => (
+                  <LinkRow key={d.key} draft={d} onDownload={() => startDraft(d)} onExpand={() => expandPlaylist(d)} onRemove={() => removeDraft(d.key)} />
+                ))}
+              </AnimatePresence>
+            </ul>
+          ) : (
+            <Empty className="border border-dashed border-border py-10">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <LinkIcon />
+                </EmptyMedia>
+                <EmptyTitle>No links yet</EmptyTitle>
+                <EmptyDescription>Paste a YouTube, Instagram, TikTok or any other link in the box above. Paste a whole list to add every link in it.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
         </CardContent>
 
         <Separator />

@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import {
   ArrowDownIcon,
@@ -16,23 +15,21 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, isActive, type Info, type Job } from "@/lib/api";
-import { extractLinks, formatBytes, formatDuration, heightLabel } from "@/lib/format";
+import { formatBytes, formatDuration, heightLabel } from "@/lib/format";
 import { siteFor } from "@/lib/sites";
 import { cn } from "@/lib/utils";
 import { SiteIcon } from "./site-icon";
 
-/** A link typed or pasted in the UI that has not been sent to the server yet. */
+/** A link added in the UI that has not been sent to the server yet. */
 export type Draft = {
   key: string;
   url: string;
-  probed?: string; // the url `info` / `state` describe
-  state: "idle" | "loading" | "ready" | "error";
+  state: "loading" | "ready" | "error";
   info?: Info;
   error?: string;
   busy?: boolean; // download request in flight
@@ -42,11 +39,6 @@ type RowProps = {
   draft?: Draft;
   job?: Job;
   info?: Info; // probe result carried over from the draft a job came from
-  autoFocus?: boolean;
-  onUrl?: (url: string) => void;
-  onPasteLinks?: (links: string[]) => void;
-  onProbe?: (key: string, url: string) => void; // must be stable (useCallback)
-  onEnter?: () => void;
   onDownload?: () => void;
   onExpand?: () => void;
   onRemove: () => void;
@@ -96,8 +88,7 @@ function jobStatusText(j: Job) {
   }
 }
 
-export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onProbe, onEnter, onDownload, onExpand, onRemove }: RowProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+export function LinkRow({ draft, job, info, onDownload, onExpand, onRemove }: RowProps) {
   const meta = draft?.info ?? info;
   const url = job?.url ?? draft?.url ?? "";
   const title = job?.title || meta?.title;
@@ -107,19 +98,6 @@ export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onPr
   const loading = draft?.state === "loading";
   const active = isActive(job);
   const indeterminate = job?.status === "queued" || job?.status === "processing";
-
-  // Check a typed link once typing pauses. Keyed on the url, not the draft
-  // object, so live progress re-renders don't keep resetting the timer.
-  const key = draft?.key, typed = draft?.url, probed = draft?.probed;
-  useEffect(() => {
-    if (!key || !typed || probed === typed || !onProbe) return;
-    const t = setTimeout(() => onProbe(key, typed), 600);
-    return () => clearTimeout(t);
-  }, [key, typed, probed, onProbe]);
-
-  useEffect(() => {
-    if (autoFocus) inputRef.current?.focus();
-  }, [autoFocus]);
 
   return (
     <motion.li
@@ -166,37 +144,9 @@ export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onPr
 
       {/* title + status */}
       <div className="relative flex min-w-0 flex-1 flex-col gap-0.5">
-        {draft && !meta ? (
-          <Input
-            ref={inputRef}
-            value={draft.url}
-            placeholder="Paste a link from YouTube, Instagram, TikTok…"
-            aria-label="Link"
-            inputMode="url"
-            spellCheck={false}
-            autoComplete="off"
-            className="h-7 border-0 bg-transparent px-0 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
-            onChange={(e) => onUrl?.(e.target.value)}
-            onPaste={(e) => {
-              const links = extractLinks(e.clipboardData.getData("text"));
-              if (links.length > 1 || (links.length === 1 && !draft.url)) {
-                e.preventDefault();
-                onPasteLinks?.(links);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                if (draft.url) onProbe?.(draft.key, draft.url);
-                onEnter?.();
-              }
-            }}
-          />
-        ) : (
-          <p className="truncate text-[15px] font-medium" title={title || url}>
-            {title || url}
-          </p>
-        )}
+        <p className={cn("truncate text-[15px] font-medium", !title && "font-mono text-sm text-muted-foreground")} title={title || url}>
+          {title || url}
+        </p>
 
         <div className="flex min-h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {job ? (
@@ -219,11 +169,12 @@ export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onPr
             </>
           ) : loading ? (
             <>
-              <Skeleton className="h-3 w-40" />
+              <Spinner className="size-3 shrink-0" />
+              <span className="truncate">Checking link…</span>
             </>
           ) : draft?.state === "error" ? (
             <span className="truncate text-destructive" title={draft.error}>
-              {draft.error}
+              {draft.error} (you can still try downloading it)
             </span>
           ) : meta ? (
             <>
@@ -234,9 +185,7 @@ export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onPr
                 </Badge>
               ) : null}
             </>
-          ) : (
-            <span className="truncate">{draft?.url ? "Press Enter to check the link" : "Video, short, reel, track or playlist: 1,800+ sites work"}</span>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -249,7 +198,7 @@ export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onPr
               Add {meta.entries?.length ?? 0}
             </Button>
           ) : (
-            <IconAction label="Download this link" onClick={onDownload} disabled={!draft.url || draft.busy}>
+            <IconAction label="Download this link" onClick={onDownload} disabled={draft.busy}>
               {draft.busy ? <Spinner /> : <ArrowDownIcon />}
             </IconAction>
           ))}
@@ -273,11 +222,9 @@ export function LinkRow({ draft, job, info, autoFocus, onUrl, onPasteLinks, onPr
             <RotateCwIcon />
           </IconAction>
         )}
-        {(draft?.url || job) && (
-          <IconAction label={job && active ? "Cancel & remove" : "Remove from list"} onClick={onRemove}>
-            <XIcon />
-          </IconAction>
-        )}
+        <IconAction label={job && active ? "Cancel & remove" : "Remove from list"} onClick={onRemove}>
+          <XIcon />
+        </IconAction>
       </div>
 
       {/* thin bar on the bottom edge */}
