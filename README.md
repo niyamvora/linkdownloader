@@ -82,6 +82,8 @@ claude mcp add --transport http linkdownloader http://localhost:7171/api/mcp
 | `list_downloads` | Every download in this session, with status, progress and file path. |
 | `cancel_download` | Stops a download by id. |
 
+Agents that don't use MCP can read `http://localhost:7171/llms.txt`, a plain-text guide to the tools and the REST API ([llms.txt](https://llmstxt.org) format). The home page carries the same guide in its HTML, so a browser-driving agent finds the API instead of clicking through the page.
+
 Things to ask: *"Download this playlist as 320k MP3s"*, *"Save these three reels in 1080p and tell me the file sizes"*, *"What resolutions does this video have?"*
 
 ## Configuration
@@ -96,6 +98,7 @@ Put these in `.env.local` (see [.env.example](.env.example)) and restart.
 | `LD_COOKIES_FROM_BROWSER` | none | `chrome`, `firefox`, `safari`, `brave`, `edge`… Uses your browser's logins for private, age-restricted or login-walled media. |
 | `LD_COOKIES_FILE` | none | A Netscape `cookies.txt`, as an alternative to the above. |
 | `LD_YTDLP` | `yt-dlp` | Path to yt-dlp if it is not on `PATH`. |
+| `LD_PUBLIC_URL` | `http://localhost:7171` | Public address used in `/llms.txt` and the page metadata. Read at build time. |
 | `LD_ALLOWED_HOSTS` | none | Extra `Host` headers to accept (LAN or reverse proxy). See [Security](#security). |
 
 ## How it works
@@ -194,7 +197,7 @@ LinkDownloader runs programs on your computer on behalf of whoever can reach it,
 - [ ] Docker image and a desktop app build
 - [ ] Browser extension: "send this tab to LinkDownloader"
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome. If LinkDownloader saves you time, a star on GitHub helps other people find it. Missing a feature? [Open an issue](https://github.com/niyamvora/linkdownloader/issues/new) with a short description of what you need.
 
 ## Legal
 

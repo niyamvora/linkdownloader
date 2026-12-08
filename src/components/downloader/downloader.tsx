@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import { ArrowDownToLineIcon, BrushCleaningIcon, LinkIcon, SaveAllIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -57,6 +57,7 @@ export function Downloader() {
   const updateDraft = useCallback((key: string, patch: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, ...patch } : d))), []);
 
   // ---- probing: at most PROBES_AT_ONCE in flight, newest result wins ----
+  const listRef = useRef<HTMLDivElement>(null);
   const queue = useRef<(() => Promise<void>)[]>([]);
   const running = useRef(0);
   const pump = useCallback(function next() {
@@ -97,6 +98,8 @@ export function Downloader() {
       if (fresh.length) {
         setDrafts((ds) => [...ds, ...fresh]);
         fresh.forEach((d) => probe(d.key, d.url));
+        // New cards go at the end of a fixed-height list: bring them into view.
+        requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }));
       }
       if (fresh.length > 1 || skipped) toast(`Added ${fresh.length} link${fresh.length === 1 ? "" : "s"}${skipped ? ` · ${skipped} already in the list` : ""}`);
     },
@@ -248,34 +251,37 @@ export function Downloader() {
 
         <CardContent className="flex flex-col gap-4 py-4">
           <LinkInput onAdd={addLinks} />
-          {jobs.length + drafts.length ? (
-            <ul className="flex flex-col gap-2">
-              <AnimatePresence initial={false} mode="popLayout">
-                {jobs.map((j) => (
-                  <LinkRow key={j.id} job={j} info={jobInfo[j.id]} onRemove={() => removeJob(j)} />
-                ))}
-                {drafts.map((d) => (
-                  <LinkRow key={d.key} draft={d} onDownload={() => startDraft(d)} onExpand={() => expandPlaylist(d)} onRemove={() => removeDraft(d.key)} />
-                ))}
-              </AnimatePresence>
-            </ul>
-          ) : (
-            <Empty className="border border-dashed border-border py-10">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <LinkIcon />
-                </EmptyMedia>
-                <EmptyTitle>No links yet</EmptyTitle>
-                <EmptyDescription>Paste a YouTube, Instagram, TikTok or any other link in the box above. Paste a whole list to add every link in it.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
+          {/* Fixed height with its own scroll, so adding or removing links never moves the rest of the page. */}
+          <motion.div ref={listRef} layoutScroll className="-mr-2 h-80 overflow-y-auto overscroll-contain pr-2 [scrollbar-width:thin]">
+            {jobs.length + drafts.length ? (
+              <ul className="relative flex flex-col gap-2">
+                <AnimatePresence initial={false} mode="popLayout">
+                  {jobs.map((j) => (
+                    <LinkRow key={j.id} job={j} info={jobInfo[j.id]} onRemove={() => removeJob(j)} />
+                  ))}
+                  {drafts.map((d) => (
+                    <LinkRow key={d.key} draft={d} onDownload={() => startDraft(d)} onExpand={() => expandPlaylist(d)} onRemove={() => removeDraft(d.key)} />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            ) : (
+              <Empty className="h-full border border-dashed border-border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <LinkIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>No links yet</EmptyTitle>
+                  <EmptyDescription>Paste a YouTube, Instagram, TikTok or any other link in the box above. Paste a whole list to add every link in it.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </motion.div>
         </CardContent>
 
         <Separator />
         <CardFooter className="flex flex-col items-stretch gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <OptionsBar options={options} onChange={setOptions} />
-          <Button size="lg" className="h-11 px-5 text-[15px] shadow-lg shadow-primary/20" disabled={!ready.length || starting || !connected} onClick={downloadAll}>
+          <Button size="lg" className="h-11 shrink-0 px-5 text-[15px] tabular-nums shadow-lg shadow-primary/20 sm:w-64" disabled={!ready.length || starting || !connected} onClick={downloadAll}>
             {starting ? <Spinner data-icon="inline-start" /> : <ArrowDownToLineIcon data-icon="inline-start" />}
             {ready.length > 1 ? `Download ${ready.length}` : "Download"}
             <span className="font-mono text-xs opacity-70">{optionsLabel(options)}</span>

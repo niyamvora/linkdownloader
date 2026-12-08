@@ -1,10 +1,37 @@
 import { Downloader } from "@/components/downloader/downloader";
 import { SiteHeader } from "@/components/site-header";
+import { LLMS_TXT, SITE_URL } from "@/lib/llms";
 import { brandColor, FEATURED, REPO } from "@/lib/sites";
+
+// For search engines: what this app is, as schema.org data.
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "LinkDownloader",
+  url: SITE_URL,
+  description:
+    "Free, open-source, self-hosted downloader for YouTube, Instagram, TikTok and 1,800+ sites, built on yt-dlp. Video up to 8K, audio as MP3, M4A, Opus, WAV or FLAC. No ads. Built-in MCP server so AI agents can download media.",
+  applicationCategory: "MultimediaApplication",
+  operatingSystem: "macOS, Windows, Linux",
+  isAccessibleForFree: true,
+  license: "https://opensource.org/licenses/MIT",
+  downloadUrl: REPO,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  featureList: [
+    "Download video up to 8K as MP4, MKV or WebM",
+    "Extract audio as MP3, M4A, Opus, WAV or FLAC",
+    "Batch downloads and playlists",
+    "MCP server for AI agents",
+    "Runs locally: no ads, no tracking",
+  ],
+};
 
 export default function Home() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replaceAll("<", "\\u003c") }} />
+      {/* For AI agents that read this page's HTML: the /llms.txt guide. Browsers never run or show this script type. */}
+      <script type="text/llms.txt" dangerouslySetInnerHTML={{ __html: LLMS_TXT.replaceAll("</", "<\\/") }} />
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-10 px-4 pt-8 pb-16 sm:px-6 sm:pt-14">
         <section className="flex flex-col items-center gap-5 text-center">

@@ -11,7 +11,10 @@ import (
 	"strings"
 )
 
-const Version = "0.1.0"
+const (
+	Version = "0.1.0"
+	Repo    = "https://github.com/niyamvora/linkdownloader"
+)
 
 // Config comes from the environment (LD_* variables, see .env.example).
 type Config struct {
